@@ -5,7 +5,7 @@ easily delete some or all course content before starting again or importing from
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2025-06-23'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import json
@@ -120,8 +120,9 @@ if (args.reset or args.all) and confirm_action(action_hint='resetting to the def
         if item_position > 0:
             # noinspection PyTypeChecker
             item_params['position'] = item_position
-        tab_update_response = requests.put('%s/%s' % (course_content_path, item_id), params=item_params,
-                                           headers=Utils.canvas_api_headers())
+        tab_update_response = Utils.canvas_api_request(
+            requests.put, '%s/%s' % (course_content_path, item_id), params=item_params,
+            headers=Utils.canvas_api_headers())
         if tab_update_response.status_code == 200:
             print('\tUpdated navigation item', item['label'], '- hidden:', item_hidden,
                   ('(position: %d)' % item_position) if item_position > 0 else '')
@@ -133,7 +134,8 @@ if (args.reset or args.all) and confirm_action(action_hint='resetting to the def
         # note: if the front page is not set this will fail, which is why it is separated from other settings
         'course[default_view]': 'wiki'  # `wiki` is a Page; can also be `modules`, `assignments`, etc (see Courses API)
     }
-    course_update_response = requests.put(COURSE_URL, params=course_settings, headers=Utils.canvas_api_headers())
+    course_update_response = Utils.canvas_api_request(
+        requests.put, COURSE_URL, params=course_settings, headers=Utils.canvas_api_headers())
     if course_update_response.status_code == 200:
         print('\nReset course homepage to default (`wiki`)')
     else:
@@ -147,7 +149,8 @@ if (args.reset or args.all) and confirm_action(action_hint='resetting to the def
         'show_announcements_on_home_page': True,
         'home_page_announcement_limit': 1  # show one announcement on the home page
     }
-    course_update_response = requests.put(COURSE_URL, params=course_settings, headers=Utils.canvas_api_headers())
+    course_update_response = Utils.canvas_api_request(
+        requests.put, COURSE_URL, params=course_settings, headers=Utils.canvas_api_headers())
     if course_update_response.status_code == 200:
         print('\nReset course basic settings: set format to `on_campus` and removed default images')
     else:
@@ -160,8 +163,8 @@ if (args.reset or args.all) and confirm_action(action_hint='resetting to the def
         'restrict_student_past_view': True,  # restrict viewing after its end date
         'hide_sections_on_course_users_page': True  # sections are just used for enrolment; no need to be visible
     }
-    course_update_response = requests.put('%s/settings' % COURSE_URL, params=course_settings,
-                                          headers=Utils.canvas_api_headers())
+    course_update_response = Utils.canvas_api_request(
+        requests.put, '%s/settings' % COURSE_URL, params=course_settings, headers=Utils.canvas_api_headers())
     if course_update_response.status_code == 200:
         print('\nReset course advanced settings: set default deadline to 11am and restricted viewing outside start/end')
     else:
@@ -180,8 +183,9 @@ if (args.pages or args.all) and confirm_action(type_hint='pages'):
     for item in course_content_json:
         if item['front_page']:
             front_page_url = '%s/%d' % (course_content_path, item['page_id'])
-            front_page_response = requests.put(front_page_url, params={'wiki_page[front_page]': False},
-                                               headers=Utils.canvas_api_headers())
+            front_page_response = Utils.canvas_api_request(
+                requests.put, front_page_url, params={'wiki_page[front_page]': False},
+                headers=Utils.canvas_api_headers())
             if front_page_response.status_code == 200:
                 print('\tDeactivated front page at %s:' % front_page_url, item)
             else:
@@ -277,8 +281,8 @@ if (args.files or args.all) and confirm_action(type_hint='files'):
         if item['parent_folder_id'] is None:
             continue  # don't try to delete the root folder (which will fail anyway)
         item_deletion_url = '%s/folders/%d' % (course_content_path.split('/courses')[0], item['id'])
-        item_deletion_response = requests.delete(item_deletion_url, params={'force': 'true'},  # note: must be a string
-                                                 headers=Utils.canvas_api_headers())
+        item_deletion_response = Utils.canvas_api_request(
+            requests.delete, item_deletion_url, params={'force': True}, headers=Utils.canvas_api_headers())
         if item_deletion_response.status_code == 200:
             print('\tDeleted folder at %s:' % item_deletion_url, item)
         else:

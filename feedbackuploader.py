@@ -5,7 +5,7 @@ lets you upload a set of attachments, feedback comments and marks in bulk."""
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2026-11-23'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import json
@@ -262,8 +262,9 @@ for submission in filtered_submission_list:
     if attachment_file:
         # if there is an attachment we first need to request an upload URL, then associate with a submission comment
         submission_form_data = {'name': attachment_file, 'content_type': attachment_mime_type}
-        file_submission_url_response = requests.post('%s/comments/files' % user_submission_url,
-                                                     data=submission_form_data, headers=Utils.canvas_api_headers())
+        file_submission_url_response = Utils.canvas_api_request(
+            requests.post, '%s/comments/files' % user_submission_url, data=submission_form_data,
+            headers=Utils.canvas_api_headers())
         if file_submission_url_response.status_code != 200:
             print('\tERROR: unable to retrieve attachment upload URL; skipping submission')
             continue
@@ -272,9 +273,9 @@ for submission in filtered_submission_list:
         print('\tUploading feedback attachment to', file_submission_url_json['upload_url'].split('?')[0], '[truncated]')
 
         files_data = {'file': (attachment_file, open(attachment_path, 'rb'))}
-        file_submission_upload_response = requests.post(file_submission_url_json['upload_url'],
-                                                        data=submission_form_data, files=files_data,
-                                                        headers=Utils.canvas_api_headers())
+        file_submission_upload_response = Utils.canvas_api_request(
+            requests.post, file_submission_url_json['upload_url'], data=submission_form_data, files=files_data,
+            headers=Utils.canvas_api_headers())
 
         if file_submission_upload_response.status_code != 201:  # note: 201 Created
             print('\tERROR: unable to upload attachment file; skipping submission')
@@ -284,8 +285,8 @@ for submission in filtered_submission_list:
         print('\tAssociating uploaded file', file_submission_upload_json['id'], 'with new attachment comment')
         comment_association_data['comment[file_ids][]'] = [file_submission_upload_json['id']]
 
-    comment_association_response = requests.put(user_submission_url, data=comment_association_data,
-                                                headers=Utils.canvas_api_headers())
+    comment_association_response = Utils.canvas_api_request(
+        requests.put, user_submission_url, data=comment_association_data, headers=Utils.canvas_api_headers())
     if comment_association_response.status_code != 200:
         print('\tERROR: unable to add assignment mark/comment and associate attachment; skipping submission')
         continue

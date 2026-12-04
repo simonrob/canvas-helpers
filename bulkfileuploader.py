@@ -5,7 +5,7 @@ The script also has an option to list direct media links, which is useful when e
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2024-04-16'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import json
@@ -123,8 +123,8 @@ for file in selected_files:
             'name': file_name,
             'content_type': file_mime_type
         }
-        file_upload_url_response = requests.post(selected_folder_api_path, data=submission_form_data,
-                                                 headers=Utils.canvas_api_headers())
+        file_upload_url_response = Utils.canvas_api_request(
+            requests.post, selected_folder_api_path, data=submission_form_data, headers=Utils.canvas_api_headers())
         if file_upload_url_response.status_code != 200:
             print('\tERROR: unable to retrieve file upload URL; skipping')
             continue
@@ -133,9 +133,9 @@ for file in selected_files:
         print('\tUploading file to', file_upload_url_json['upload_url'].split('?')[0], '[truncated]')
 
         files_data = {'file': (file_name, open(file_path, 'rb'))}
-        file_upload_response = requests.post(file_upload_url_json['upload_url'],
-                                             data=submission_form_data, files=files_data,
-                                             headers=Utils.canvas_api_headers())
+        file_upload_response = Utils.canvas_api_request(
+            requests.post, file_upload_url_json['upload_url'], data=submission_form_data, files=files_data,
+            headers=Utils.canvas_api_headers())
 
         if file_upload_response.status_code != 201:  # note: 201 Created
             print('\tERROR: unable to upload file; skipping:', file_upload_response.text)
@@ -157,11 +157,12 @@ for file in selected_files:
         if uploaded_file_id:
             license_configuration = {
                 'file_ids[]': uploaded_file_id,
-                'publish': 'false' if not args.publish else args.publish,
+                'publish': args.publish,
                 'usage_rights[use_justification]': args.license
             }
-            license_update_response = requests.put('%s/usage_rights' % COURSE_URL, params=license_configuration,
-                                                   headers=Utils.canvas_api_headers())
+            license_update_response = Utils.canvas_api_request(
+                requests.put, '%s/usage_rights' % COURSE_URL, params=license_configuration,
+                headers=Utils.canvas_api_headers())
             if license_update_response.status_code != 200:
                 print('\n\tERROR: unable to set license; skipping:', license_update_response.text)
                 continue

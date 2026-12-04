@@ -31,7 +31,7 @@ Example usage:
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2026 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2026-11-23'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import contextlib
@@ -114,6 +114,9 @@ def get_args():
                             help='The date/time at which WebPA quiz responses should be due. This value should be '
                                  'specified as a timezone string - for example: %s. If not set, the quiz has no due '
                                  'date' % parser_example_date)
+    group_quiz.add_argument('--setup-quiz-allow-multiple-attempts', action='store_true',
+                            help='If set, respondents will be allowed to submit multiple attempts at the WebPA quiz '
+                                 '(with only the latest attempt being used for contribution calculations).')
     group_quiz.add_argument('--setup-quiz-export-links', action='store_true',
                             help='If set, the links to each contribution quiz will be exported to a spreadsheet named'
                                  '[`--quiz-group-name` value].xlsx in `--working-directory` (useful for example if '
@@ -258,7 +261,7 @@ class GroupResponseProcessor:
                 'quiz[description]': config_settings['webpa_quiz_description'],
                 'quiz[quiz_type]': 'graded_survey',
                 'quiz[assignment_group_id]': assignment_group_id,
-                'quiz[show_correct_answers]': 'false',  # note: must be a string not a boolean
+                'quiz[show_correct_answers]': False,
                 'quiz[only_visible_to_overrides]': True
             }
             if args.setup_quiz_available_from:
@@ -272,8 +275,9 @@ class GroupResponseProcessor:
                 current_quiz_id = -1
                 current_quiz_assignment_id = -1
             else:
-                quiz_creation_response = requests.post('%s/quizzes' % COURSE_URL,
-                                                       data=quiz_configuration, headers=Utils.canvas_api_headers())
+                quiz_creation_response = Utils.canvas_api_request(
+                    requests.post, '%s/quizzes' % COURSE_URL,
+                    data=quiz_configuration, headers=Utils.canvas_api_headers())
                 if quiz_creation_response.status_code != 200:
                     print('\tERROR: unable to create quiz for group', group_key, ':', quiz_creation_response.text,
                           '- aborting')
@@ -305,9 +309,9 @@ class GroupResponseProcessor:
                     print('\tDRY RUN: skipping creation of new quiz question:',
                           quiz_question_configuration['question[question_name]'])
                 else:
-                    quiz_question_response = requests.post('%s/quizzes/%s/questions' % (COURSE_URL, current_quiz_id),
-                                                           data=quiz_question_configuration,
-                                                           headers=Utils.canvas_api_headers())
+                    quiz_question_response = Utils.canvas_api_request(
+                        requests.post, '%s/quizzes/%s/questions' % (COURSE_URL, current_quiz_id),
+                        data=quiz_question_configuration, headers=Utils.canvas_api_headers())
                     if quiz_question_response.status_code != 200:
                         print('\tERROR: unable to create question',
                               quiz_question_configuration['question[question_name]'],
@@ -328,9 +332,9 @@ class GroupResponseProcessor:
                 print('\tDRY RUN: skipping creation of general comments quiz question:',
                       quiz_question_configuration['question[question_name]'])
             else:
-                quiz_question_response = requests.post('%s/quizzes/%s/questions' % (COURSE_URL, current_quiz_id),
-                                                       data=quiz_question_configuration,
-                                                       headers=Utils.canvas_api_headers())
+                quiz_question_response = Utils.canvas_api_request(
+                    requests.post, '%s/quizzes/%s/questions' % (COURSE_URL, current_quiz_id),
+                    data=quiz_question_configuration, headers=Utils.canvas_api_headers())
                 if quiz_question_response.status_code != 200:
                     print('\tERROR: unable to create general comments question',
                           quiz_question_configuration['question[question_name]'], 'for quiz:',
@@ -340,13 +344,14 @@ class GroupResponseProcessor:
                       quiz_question_configuration['question[question_name]'])
 
             # an update push is required after editing questions
-            quiz_configuration['quiz[notify_of_update]'] = 'false'
+            quiz_configuration['quiz[notify_of_update]'] = False
             quiz_configuration['quiz[published]'] = True
             if args.dry_run:
                 print('\tDRY RUN: skipping update push for quiz', quiz_configuration['quiz[title]'])
             else:
-                quiz_update_response = requests.put('%s/quizzes/%s' % (COURSE_URL, current_quiz_id),
-                                                    data=quiz_configuration, headers=Utils.canvas_api_headers())
+                quiz_update_response = Utils.canvas_api_request(
+                    requests.put, '%s/quizzes/%s' % (COURSE_URL, current_quiz_id),
+                    data=quiz_configuration, headers=Utils.canvas_api_headers())
                 if quiz_update_response.status_code != 200:
                     print('\tERROR: unable to update quiz', quiz_configuration['quiz[title]'], ':',
                           quiz_update_response.text, '- aborting')
@@ -361,8 +366,9 @@ class GroupResponseProcessor:
             if args.dry_run:
                 print('\tDRY RUN: skipping gradebook configuration for quiz', quiz_configuration['quiz[title]'])
             else:
-                quiz_update_response = requests.put('%s/assignments/%s' % (COURSE_URL, current_quiz_assignment_id),
-                                                    data=assignment_configuration, headers=Utils.canvas_api_headers())
+                quiz_update_response = Utils.canvas_api_request(
+                    requests.put, '%s/assignments/%s' % (COURSE_URL, current_quiz_assignment_id),
+                    data=assignment_configuration, headers=Utils.canvas_api_headers())
                 if quiz_update_response.status_code != 200:
                     print('\tERROR: unable to update gradebook configuration for quiz',
                           quiz_configuration['quiz[title]'], ':', quiz_update_response.text, '- aborting')
@@ -410,23 +416,27 @@ class GroupResponseProcessor:
                 'quiz[title]': '%s [%s]' % (config_settings['webpa_quiz_title'], groups[group_key][0]['group_name']),
                 'quiz[instructions]': config_settings['webpa_quiz_description'],
                 'quiz[assignment_group_id]': assignment_group_id,
-                'quiz[quiz_settings][result_view_settings][result_view_restricted]': True,  # note documentation typo
-                'quiz[quiz_settings][result_view_settings][display_points_awarded]': 'false',  # note: must be a string
-                'quiz[quiz_settings][result_view_settings][display_points_possible]': 'false',
-                'quiz[quiz_settings][result_view_settings][display_items]': 'false'
+                'quiz[quiz_settings][result_view_settings][result_view_restricted]': True,
+                'quiz[quiz_settings][result_view_settings][display_points_awarded]': False,
+                'quiz[quiz_settings][result_view_settings][display_points_possible]': False,
+                'quiz[quiz_settings][result_view_settings][display_items]': False
             }
             if args.setup_quiz_available_from:
                 quiz_configuration['quiz[unlock_at]'] = args.setup_quiz_available_from
             if args.setup_quiz_due_at:
                 quiz_configuration['quiz[due_at]'] = args.setup_quiz_due_at
                 quiz_configuration['quiz[lock_at]'] = args.setup_quiz_due_at
+            if args.setup_quiz_allow_multiple_attempts:
+                quiz_configuration['quiz[quiz_settings][multiple_attempts][multiple_attempts_enabled]'] = True
+                quiz_configuration['quiz[quiz_settings][multiple_attempts][score_to_keep]'] = 'latest'
 
             if args.dry_run:
                 print('\tDRY RUN: skipping creation of new quiz:', quiz_configuration['quiz[title]'])
                 current_quiz_id = -1
             else:
-                quiz_creation_response = requests.post('%s/quizzes' % GroupResponseProcessor.new_quiz_api(COURSE_URL),
-                                                       data=quiz_configuration, headers=Utils.canvas_api_headers())
+                quiz_creation_response = Utils.canvas_api_request(
+                    requests.post, '%s/quizzes' % GroupResponseProcessor.new_quiz_api(COURSE_URL),
+                    data=quiz_configuration, headers=Utils.canvas_api_headers())
                 if quiz_creation_response.status_code != 200:
                     print('\tERROR: unable to create new quiz for group', group_key, ':', quiz_creation_response.text,
                           '- aborting')
@@ -491,7 +501,7 @@ class GroupResponseProcessor:
                 'item[entry][interaction_type_slug]': 'essay',
                 'item[entry][title]': 'Comments (optional)',  # not currently customisable as Canvas hides this
                 'item[entry][item_body]': config_settings['webpa_comment_question_description'],
-                'item[entry][interaction_data][rce]': 'false',  # note: must be a string not a boolean
+                'item[entry][interaction_data][rce]': False,
                 'item[entry][scoring_algorithm]': 'None',
                 'item[entry][scoring_data][value]': ''
             }
@@ -500,10 +510,10 @@ class GroupResponseProcessor:
                 print('\tDRY RUN: skipping creation of general comments new quiz question:',
                       quiz_question_configuration['item[entry][title]'])
             else:
-                quiz_question_response = requests.post(
+                quiz_question_response = Utils.canvas_api_request(
+                    requests.post,
                     '%s/quizzes/%s/items' % (GroupResponseProcessor.new_quiz_api(COURSE_URL), current_quiz_id),
-                    data=quiz_question_configuration,
-                    headers=Utils.canvas_api_headers())
+                    data=quiz_question_configuration, headers=Utils.canvas_api_headers())
                 if quiz_question_response.status_code != 200:
                     print('\tERROR: unable to create general comments question',
                           quiz_question_configuration['item[entry][title]'], 'for quiz:',
@@ -522,8 +532,9 @@ class GroupResponseProcessor:
             if args.dry_run:
                 print('\tDRY RUN: skipping update push for new quiz', quiz_configuration['quiz[title]'])
             else:
-                quiz_update_response = requests.put('%s/assignments/%s' % (COURSE_URL, current_quiz_id),
-                                                    data=assignment_configuration, headers=Utils.canvas_api_headers())
+                quiz_update_response = Utils.canvas_api_request(
+                    requests.put, '%s/assignments/%s' % (COURSE_URL, current_quiz_id),
+                    data=assignment_configuration, headers=Utils.canvas_api_headers())
                 if quiz_update_response.status_code != 200:
                     print('\tERROR: unable to update new quiz', quiz_configuration['quiz[title]'], ':',
                           quiz_update_response.text, '- aborting')
@@ -568,8 +579,8 @@ class GroupResponseProcessor:
                   current_group_canvas_ids, 'available from', args.setup_quiz_available_from, 'and due at',
                   args.setup_quiz_due_at)
         else:
-            access_override_response = requests.post(
-                '%s/assignments/%s/overrides' % (COURSE_URL, current_quiz_id),
+            access_override_response = Utils.canvas_api_request(
+                requests.post, '%s/assignments/%s/overrides' % (COURSE_URL, current_quiz_id),
                 data=access_override_configuration, headers=Utils.canvas_api_headers())
             if access_override_response.status_code != 201:  # note 201 Created not 200 OK
                 print('\tERROR: unable to configure quiz assignment access for Canvas users', current_group_canvas_ids,
@@ -595,9 +606,9 @@ class GroupResponseProcessor:
     def create_assignment_group(new_group_name):
         # note that unlike for assignments themselves, we can't hide assignment groups in the Gradebook, but they
         # can be hidden manually by enabling the "Hide Assignment Group Totals" in the Gradebook's view settings
-        group_creation_response = requests.post('%s/assignment_groups' % COURSE_URL,
-                                                data={'name': new_group_name},
-                                                headers=Utils.canvas_api_headers())
+        group_creation_response = Utils.canvas_api_request(
+            requests.post, '%s/assignment_groups' % COURSE_URL, data={'name': new_group_name},
+            headers=Utils.canvas_api_headers())
         if group_creation_response.status_code != 200:
             print('\tERROR: unable to create assignment group; aborting')
             sys.exit()
@@ -786,8 +797,8 @@ class GroupResponseProcessor:
                 print('\tLoading quiz', quiz_id, 'submission:', submission['id'])
 
                 # then a single submission's details
-                quiz_submission_individual_response = requests.get(
-                    '%s/quizzes/%s/submissions/%s' % (COURSE_URL, quiz_id, submission['id']),
+                quiz_submission_individual_response = Utils.canvas_api_request(
+                    requests.get, '%s/quizzes/%s/submissions/%s' % (COURSE_URL, quiz_id, submission['id']),
                     params={'include[]': ['submission', 'quiz', 'user', 'submission_history']},
                     headers=Utils.canvas_api_headers())
                 if quiz_submission_individual_response.status_code != 200:

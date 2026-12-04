@@ -3,7 +3,7 @@
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2026-11-23'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
 
 import configparser
 import csv
@@ -88,6 +88,24 @@ class Utils:
         return submission_list_headers
 
     @staticmethod
+    def canvas_api_request(request_method, *args, **kwargs):
+        """Send a Canvas request with lowercase booleans in form and query parameters."""
+        for parameter in ('data', 'params'):
+            if parameter in kwargs:
+                kwargs[parameter] = Utils._canvas_api_boolean_values(kwargs[parameter])
+        return request_method(*args, **kwargs)
+
+    @staticmethod
+    def _canvas_api_boolean_values(value):
+        if isinstance(value, bool):
+            return str(value).lower()
+        if isinstance(value, dict):
+            return {key: Utils._canvas_api_boolean_values(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return type(value)(Utils._canvas_api_boolean_values(item) for item in value)
+        return value
+
+    @staticmethod
     def canvas_multi_page_request(current_request_url, params=None, type_hint='API'):
         """Retrieve a full (potentially multi-page) response from the Canvas API. If the initial response refers to
         subsequent pages of results, these are loaded and concatenated automatically. For (slightly) more specific
@@ -98,7 +116,8 @@ class Utils:
         combined_results = []
         while True:
             print('Requesting', type_hint, 'page:', current_request_url)
-            current_response = requests.get(current_request_url, params=current_params, headers=Utils.canvas_api_headers())
+            current_response = Utils.canvas_api_request(requests.get, current_request_url, params=current_params,
+                                                        headers=Utils.canvas_api_headers())
             if current_response.status_code != 200:
                 print('ERROR: unable to load complete', type_hint, 'response - status code',
                       current_response.status_code)

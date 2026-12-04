@@ -6,7 +6,7 @@ in a Studio video collection at the same time."""
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2024-04-17'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import sys
@@ -50,8 +50,8 @@ search_response_params = {
 }
 
 print('Searching for Studio collections with title', args.collection)
-collection_response = requests.get('%s/tiles/user' % ROOT_INSTRUCTURE_DOMAIN, params=search_response_params,
-                                   headers=token_headers)
+collection_response = Utils.canvas_api_request(
+    requests.get, '%s/tiles/user' % ROOT_INSTRUCTURE_DOMAIN, params=search_response_params, headers=token_headers)
 if collection_response.status_code != 200:
     # TODO: there doesn't seem to be an API to get this token, but is there a better alternative to the current way?
     print('ERROR: unable to load Studio collections - did you set a valid studio_lti_subdomain and',
@@ -72,8 +72,8 @@ if collection_id is None:
 
 print('Found collection', args.collection, 'with ID', collection_id, '- requesting titles')
 search_response_params['collection_id'] = collection_id
-video_response = requests.get('%stiles' % ROOT_INSTRUCTURE_DOMAIN, params=search_response_params,
-                              headers=token_headers)
+video_response = Utils.canvas_api_request(
+    requests.get, '%stiles' % ROOT_INSTRUCTURE_DOMAIN, params=search_response_params, headers=token_headers)
 if video_response.status_code != 200:
     print('ERROR: unable to load Collection videos', '-', video_response.text)
     sys.exit()
@@ -91,9 +91,9 @@ embed_response_params = {
     'start_at': 0
 }
 for video_id in collection_videos:
-    embed_response = requests.post(
-        '%s/perspectives/%s/create_embed' % (ROOT_INSTRUCTURE_DOMAIN, video_id), params=embed_response_params,
-        headers=token_headers)
+    embed_response = Utils.canvas_api_request(
+        requests.post, '%s/perspectives/%s/create_embed' % (ROOT_INSTRUCTURE_DOMAIN, video_id),
+        params=embed_response_params, headers=token_headers)
     if embed_response.status_code != 200:
         print('ERROR: unable to load embed code for video', video_id, '-', embed_response.text)
         continue

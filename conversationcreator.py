@@ -4,7 +4,7 @@ include a unique attachment file."""
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2024-03-14'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import csv
@@ -212,7 +212,7 @@ for recipient in message_recipient_json:
         'subject': args.conversation_subject,
         'body': conversation_message.replace('\\n', '\n'),
         'force_new': True,
-        'group_conversation': True if args.groups else 'false',  # note: must be string for false
+        'group_conversation': bool(args.groups),
         'context_code': 'course_%d' % COURSE_ID
     }
     if args.groups:
@@ -238,8 +238,9 @@ for recipient in message_recipient_json:
             # clashing names are overwritten, and the old version shows as deleted to its original recipients)
             # 'on_duplicate': 'rename'
         }
-        file_submission_url_response = requests.post('%s/users/self/files' % API_ROOT, data=submission_form_data,
-                                                     headers=Utils.canvas_api_headers())
+        file_submission_url_response = Utils.canvas_api_request(
+            requests.post, '%s/users/self/files' % API_ROOT, data=submission_form_data,
+            headers=Utils.canvas_api_headers())
         if file_submission_url_response.status_code != 200:
             print('\tERROR: unable to retrieve attachment upload URL; skipping submission')
             continue
@@ -248,9 +249,9 @@ for recipient in message_recipient_json:
         print('\tUploading attachment to', file_submission_url_json['upload_url'].split('?')[0], '[truncated]')
 
         files_data = {'file': (attachment_file, open(attachment_path, 'rb'))}
-        file_submission_upload_response = requests.post(file_submission_url_json['upload_url'],
-                                                        data=submission_form_data, files=files_data,
-                                                        headers=Utils.canvas_api_headers())
+        file_submission_upload_response = Utils.canvas_api_request(
+            requests.post, file_submission_url_json['upload_url'], data=submission_form_data, files=files_data,
+            headers=Utils.canvas_api_headers())
 
         if file_submission_upload_response.status_code != 201:  # note: 201 Created
             print('\tERROR: unable to upload attachment file; skipping recipient')
@@ -260,8 +261,8 @@ for recipient in message_recipient_json:
         print('\tAssociating uploaded file', file_submission_upload_json['id'], 'with conversation')
         conversation_data['attachment_ids[]'] = [file_submission_upload_json['id']]
 
-    message_creation_response = requests.post('%s/conversations' % API_ROOT, data=conversation_data,
-                                              headers=Utils.canvas_api_headers())
+    message_creation_response = Utils.canvas_api_request(
+        requests.post, '%s/conversations' % API_ROOT, data=conversation_data, headers=Utils.canvas_api_headers())
     if message_creation_response.status_code != 201:
         print('\tERROR: unable to send conversation message and/or associate attachment; skipping recipient')
         continue

@@ -15,7 +15,7 @@ Notes:
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2026-02-10'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import json
@@ -85,8 +85,8 @@ else:
     if existing_private_column_id >= 0:
         column_request_url += str(existing_private_column_id)
         request_type = requests.put
-    custom_column_request_response = request_type(column_request_url, data=new_column_data,
-                                                  headers=Utils.canvas_api_headers())
+    custom_column_request_response = Utils.canvas_api_request(
+        request_type, column_request_url, data=new_column_data, headers=Utils.canvas_api_headers())
     if custom_column_request_response.status_code != 200:
         print('\tERROR: unable to create/update custom column; aborting')
         sys.exit()
@@ -201,8 +201,8 @@ for user in course_user_json:
             print('DRY RUN: would set column', custom_column_id, 'for user', user['id'], 'to', column_content)
             continue
 
-        column_data_response = requests.put(
-            '%s/custom_gradebook_columns/%d/data/%d' % (COURSE_URL, custom_column_id, user['id']),
+        column_data_response = Utils.canvas_api_request(
+            requests.put, '%s/custom_gradebook_columns/%d/data/%d' % (COURSE_URL, custom_column_id, user['id']),
             data={'column_data[content]': column_content}, headers=Utils.canvas_api_headers())
 
         if column_data_response.status_code != 200:

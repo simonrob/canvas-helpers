@@ -25,7 +25,7 @@ Related tools:
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2025-03-12'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import json
@@ -122,9 +122,9 @@ if HAS_RUBRIC:
     rubric_id = assignment_details_json['rubric_settings']['id']
     print('Found rubric', rubric_id, 'associated with assignment', ASSIGNMENT_ID)
 
-    rubric_associations_response = requests.get('%s/rubrics/%d' % (API_ROOT, rubric_id),
-                                                params={'include[]': ['assignment_associations']},
-                                                headers=Utils.canvas_api_headers())
+    rubric_associations_response = Utils.canvas_api_request(
+        requests.get, '%s/rubrics/%d' % (API_ROOT, rubric_id),
+        params={'include[]': ['assignment_associations']}, headers=Utils.canvas_api_headers())
     if rubric_associations_response.status_code != 200:
         print('ERROR: unable to get rubric', rubric_id, 'details; aborting')
         sys.exit()
@@ -372,8 +372,8 @@ for submission in filtered_submission_list:
             print('\tCreating new rubric assessment')
             rubric_method = requests.post
 
-        create_rubric_response = rubric_method(rubric_link, data=new_provisional_grade_data,
-                                               headers=Utils.canvas_api_headers())
+        create_rubric_response = Utils.canvas_api_request(
+            rubric_method, rubric_link, data=new_provisional_grade_data, headers=Utils.canvas_api_headers())
         if create_rubric_response.status_code != 200:
             print('\t\tERROR: rubric creation/update failed; skipping', create_rubric_response.text)
             skipped_submissions.add(submitter['student_name'])
@@ -408,8 +408,9 @@ grades_released_message = 'Assignment grades have already been published'  # Can
 first_student = {
     'student_id': Utils.get_submitter_details(ASSIGNMENT_URL, next(iter(filtered_submission_list)))['canvas_user_id']
 }
-provisional_grade_selection_response = requests.get('%s/provisional_grades/status' % ASSIGNMENT_URL,
-                                                    data=first_student, headers=Utils.canvas_api_headers())
+provisional_grade_selection_response = Utils.canvas_api_request(
+    requests.get, '%s/provisional_grades/status' % ASSIGNMENT_URL,
+    params=first_student, headers=Utils.canvas_api_headers())
 if provisional_grade_selection_response.status_code == 400 and \
         provisional_grade_selection_response.json()['message'] == grades_released_message:
     grades_released = True
@@ -454,7 +455,8 @@ for submission in filtered_submission_list:
     if HAS_RUBRIC:
         final_grade_data['comment[text_comment]'] = score_feedback_hint
     user_submission_url = '%s/submissions/%d' % (ASSIGNMENT_URL, submitter['canvas_user_id'])
-    final_grade_response = requests.put(user_submission_url, data=final_grade_data, headers=Utils.canvas_api_headers())
+    final_grade_response = Utils.canvas_api_request(
+        requests.put, user_submission_url, data=final_grade_data, headers=Utils.canvas_api_headers())
     if final_grade_response.status_code != 200:
         print('\t%s' % final_grade_response.text)
         print('\tERROR: unable to finalise assignment mark/comment; skipping submission from', submitter)

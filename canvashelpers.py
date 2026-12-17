@@ -3,7 +3,7 @@
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-17'  # ISO 8601 (YYYY-MM-DD)
 
 import configparser
 import csv
@@ -69,9 +69,12 @@ class Utils:
 
     @staticmethod
     def get_user_details(api_root, user_id='self'):
+        """Returns `(Canvas user ID, name)`, or `(None, 'UNKNOWN NAME ([requested ID])')` on failure"""
         user_details_response = requests.get('%s/users/%s/' % (api_root, user_id), headers=Utils.canvas_api_headers())
         if user_details_response.status_code != 200:
-            return user_id, 'UNKNOWN NAME'
+            print('WARNING: unable to retrieve details for Canvas user', user_id, '- status code',
+                  user_details_response.status_code)
+            return None, 'UNKNOWN NAME (%s)' % user_id
         user_details_json = user_details_response.json()
         return user_details_json['id'], user_details_json['name']
 

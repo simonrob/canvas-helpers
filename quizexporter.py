@@ -8,7 +8,7 @@ limitation, exporting all responses to a single spreadsheet."""
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2026-01-22'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-17'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import html
@@ -68,9 +68,14 @@ workbook = openpyxl.Workbook()
 spreadsheet = workbook.active
 spreadsheet.title = 'Quiz results (%d)' % ASSIGNMENT_ID
 spreadsheet.freeze_panes = 'A2'  # set the first row as a header
-spreadsheet_headers = ['Student number', 'Student name']
-spreadsheet_headers_set = False
+spreadsheet['A1'] = 'Student number'
+spreadsheet['B1'] = 'Student name'
+FIRST_QUESTION_COLUMN = 3  # 1-indexed; column 1 is always the student's number; column 2 is always their name
 spreadsheet_row = 2  # 1-indexed; row 1 = headers
+
+# each question is given a fixed column the first time it is seen, so that answers line up correctly even when students
+# see questions in a different order (e.g., shuffled or drawn from item banks), or skip questions entirely
+question_columns = {}
 
 submission_list_response = Utils.get_assignment_submissions(ASSIGNMENT_URL)
 if not submission_list_response:
@@ -140,15 +145,22 @@ for user_session_id in user_session_ids:
     # then the actual quiz questions
     quiz_questions_response = requests.get('%s/quiz_sessions/%d/session_items' % (QUIZ_API_ROOT, quiz_session_id),
                                            headers=quiz_session_headers)
+    if quiz_questions_response.status_code != 200:
+        print('ERROR: unable to load quiz questions for', student_name, '- status code',
+              quiz_questions_response.status_code, '- aborting')
+        sys.exit()
     quiz_questions_json = quiz_questions_response.json()
 
     # and finally the responses that were submitted
     quiz_answers_response = requests.get(
         '%s/quiz_sessions/%d/results/%s/session_item_results' % (QUIZ_API_ROOT, quiz_session_id, results_id),
         headers=quiz_session_headers)
+    if quiz_answers_response.status_code != 200:
+        print('ERROR: unable to load quiz responses for', student_name, '- status code',
+              quiz_answers_response.status_code, '- aborting')
+        sys.exit()
     quiz_answers_json = quiz_answers_response.json()
 
-    current_column = 3  # in our spreadsheet, column 1 is always the student's number; column 2 is always their name
     for question in quiz_questions_json:
         question_id = question['item']['id']
         question_type = question['item']['user_response_type']
@@ -158,8 +170,10 @@ for user_session_id in user_session_ids:
             if question_title:
                 question_title = re.sub(HTML_REGEX, '', question_title)
 
-        if not spreadsheet_headers_set:
-            spreadsheet_headers.append(question_title)
+        if question_id not in question_columns:
+            question_columns[question_id] = FIRST_QUESTION_COLUMN + len(question_columns)
+            spreadsheet.cell(row=1, column=question_columns[question_id]).value = question_title
+        current_column = question_columns[question_id]
 
         print()
         print(question_title)
@@ -271,13 +285,9 @@ for user_session_id in user_session_ids:
                     openpyxl.utils.get_column_letter(current_column),
                     spreadsheet_row)] = 'DATA MISSING - NOT YET EXPORTED'
 
-            current_column += 1
+        else:
+            print('No response found for question', question_id, '- leaving blank')
 
-    if not spreadsheet_headers_set:
-        for header_number in range(1, len(spreadsheet_headers) + 1):  # spreadsheet indexes are 1-based
-            column_letter = openpyxl.utils.get_column_letter(header_number)
-            spreadsheet['%s1' % column_letter] = spreadsheet_headers[header_number - 1]
-        spreadsheet_headers_set = True
     spreadsheet_row += 1
 
 header_border = openpyxl.styles.borders.Border(

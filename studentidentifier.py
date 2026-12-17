@@ -15,9 +15,10 @@ Notes:
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-17'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
+import html
 import json
 import sys
 
@@ -40,14 +41,19 @@ def get_args():
     parser.add_argument('--export-groups-page', default=None,
                         help='Export an HTML-formatted version of the course groups list, including contact details, '
                              'that can be used to create a dedicated course groups page. The value for this option '
-                             'should be a file path to save the output to (e.g., "groups.html")')
+                             'should be a file path to save the output to (e.g., "groups.html"). Requires '
+                             '`--add-group-name` to identify the group set to export')
     parser.add_argument('--dry-run', action='store_true',
                         help='Preview the script\'s actions without actually making any changes. Highly recommended!')
     return parser.parse_args()
 
 
 args = Args.interactive(get_args)
+if args.export_groups_page and not args.add_group_name:
+    print('ERROR: `--export-groups-page` requires `--add-group-name` to specify the group set to export; aborting')
+    sys.exit(1)
 COURSE_URL = Utils.course_url_to_api(args.url[0])
+CANVAS_WEB_ROOT = args.url[0].split('/courses')[0]
 # noinspection SpellCheckingInspection
 print('%sreating identifier column for course %s' % ('DRY RUN: c' if args.dry_run else 'C', args.url[0]))
 
@@ -67,6 +73,9 @@ if custom_column_response.status_code == 200:
 group_name_map = {}
 if args.add_group_name:
     _, group_name_map = Utils.get_course_groups(args.add_group_name, group_by='student_number')
+    if not group_name_map:
+        print('ERROR: unable to load group set from', args.add_group_name, '- aborting')
+        sys.exit(1)
 
 if args.dry_run:
     custom_column_id = -1
@@ -96,7 +105,8 @@ else:
         'updated' if existing_private_column_id >= 0 else 'created', custom_column_id))
 
 # only users with a 'student' enrolment are part of a course's Gradebook
-course_user_response = Utils.get_course_users(COURSE_URL, enrolment_types=['student'])
+course_user_response = Utils.get_course_users(COURSE_URL, enrolment_types=['student'],
+                                              includes=['email'] if args.export_groups_page else None)
 if not course_user_response:
     print('ERROR: unable to retrieve course student list; aborting')
     sys.exit()
@@ -106,6 +116,10 @@ course_user_json = json.loads(course_user_response)
 # export groups page if requested
 if args.export_groups_page:
     _, course_groups = Utils.get_course_groups(args.add_group_name, group_by='group_number')  # easier than reformatting
+    if not course_groups:
+        print('ERROR: unable to load group set from', args.add_group_name, '- aborting')
+        sys.exit(1)
+    user_email_map = {str(user.get('login_id')): user.get('email') or '' for user in course_user_json}
     max_group_size = 0
     for group_number, group_info in course_groups.items():
         if len(group_info) > max_group_size:
@@ -122,29 +136,30 @@ if args.export_groups_page:
 
     even = False
     for group_number, group_info in course_groups.items():
-        group_name = ''
-        group_email = ''
+        group_name = group_info[0]['group_name']
+        group_link = '%s/groups/%s' % (CANVAS_WEB_ROOT, group_info[0]['group_id'])
+        group_emails = []
         group_html = ''
         for member in group_info:
-            member_email = ''
-            for user in course_user_json:  # simpler to just loop inefficiently rather than building a map
-                if user['login_id'] == member['student_number']:
-                    member_email = user['email']
-                    break
-            group_name = member['group_name']
-            group_email += member_email + ','
-            group_html += '<td><a href="mailto:%s">%s</a></td>' % (member_email, member['student_number'])
+            member_number = str(member['student_number'])
+            member_email = user_email_map.get(member_number, '')
+            if member_email:
+                group_emails.append(member_email)
+                group_html += '<td><a href="mailto:%s">%s</a></td>' % (member_email, html.escape(member_number))
+            else:
+                print('WARNING: no email address found for group member', member_number)
+                group_html += '<td>%s</td>' % html.escape(member_number)
 
         if len(group_info) < max_group_size:
             group_html += '<td></td>' * (max_group_size - len(group_info))
 
         export_html += '<tr%s>' % (' style="background-color: #e9e9e9;"' if even else '')
-        export_html += '<td><a href="https://canvas.swansea.ac.uk/groups/52045">%s</a></td>' % group_name
-        export_html += '<td><a href="mailto:%s">Email Group %d</a></td>' % (group_email.rstrip(','), group_number)
+        export_html += '<td><a href="%s">%s</a></td>' % (group_link, html.escape(group_name))
+        export_html += '<td><a href="mailto:%s">Email Group %d</a></td>' % (','.join(group_emails), group_number)
         export_html += group_html + '</tr>'
         even = not even
 
-    with open(args.export_groups_page, 'w') as export_file:
+    with open(args.export_groups_page, 'w', encoding='utf-8') as export_file:
         export_file.write('<table width="100%%" cellpadding="6px">%s</table>' % export_html)
     print('Exported groups page HTML to', args.export_groups_page)
 

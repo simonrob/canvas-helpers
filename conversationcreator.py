@@ -4,7 +4,7 @@ include a unique attachment file."""
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-17'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import csv
@@ -137,13 +137,21 @@ if args.comments_file:
         if comments_file.lower().endswith('.xlsx'):
             comments_workbook = openpyxl.load_workbook(comments_file)
             comments_sheet = comments_workbook[comments_workbook.sheetnames[0]]
-            for row in comments_sheet.iter_rows():
-                comments_map[row[0].value] = row[1].value
+            comment_rows = [[cell.value for cell in row] for row in comments_sheet.iter_rows()]
         else:
-            with open(comments_file, newline='') as marks_csv:
-                reader = csv.reader(marks_csv)
-                for row in reader:
-                    comments_map[row[0]] = row[1]
+            with open(comments_file, encoding='utf-8-sig', newline='') as comments_csv:
+                comment_rows = list(csv.reader(comments_csv))
+
+        for row in comment_rows:
+            if not row or row[0] is None or str(row[0]).strip() == '':
+                continue  # blank row
+            # identifiers are compared against Canvas login IDs / group names, which are strings - normalise so that
+            # numeric spreadsheet cells (e.g., 123456 or 123456.0) still match
+            identifier = row[0]
+            if isinstance(identifier, float) and identifier.is_integer():
+                identifier = int(identifier)
+            comment = row[1] if len(row) > 1 else None
+            comments_map[str(identifier).strip()] = str(comment) if comment not in (None, '') else None
         print('Loaded comments mapping for', len(comments_map), 'people/groups:', comments_map)
     else:
         print('Ignoring comments file argument', args.comments_file, '- not found in course directory at',
@@ -184,7 +192,7 @@ for recipient in message_recipient_json:
         canvas_recipient_id = 'group_%s' % message_recipient_json[recipient][0]['group_id']
         print(recipient_identifier, [r['student_number'] for r in message_recipient_json[recipient]])
     else:
-        recipient_identifier = recipient['login_id']
+        recipient_identifier = str(recipient['login_id'])
         canvas_recipient_id = recipient['id']
         print(recipient['name'], '(%s)' % recipient_identifier)
 

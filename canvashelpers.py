@@ -285,13 +285,15 @@ class Utils:
                     print('WARNING: skipping non-numeric group member login_id:', member['login_id'])
                     continue
 
+                # types must match get_course_groups() exactly (IDs as strings; group number as int) so that callers
+                # behave identically regardless of which retrieval method was used
                 group_entry = {
                     'group_name': group['name'],
-                    'group_id': int(group['id']),
-                    'group_number': int(group['name'].split(' ')[-1]),
-                    'student_number': int(member['login_id']),
+                    'group_id': str(group['id']),
+                    'group_number': Utils.get_group_number(group['name']),
+                    'student_number': str(member['login_id']),
                     'student_name': member['name'],
-                    'student_canvas_id': int(member['id'])
+                    'student_canvas_id': str(member['id'])
                 }
 
                 if group_by in ['group_number', 'group_name']:

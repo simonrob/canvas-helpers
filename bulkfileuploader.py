@@ -5,7 +5,7 @@ The script also has an option to list direct media links, which is useful when e
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-17'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import json
@@ -132,16 +132,11 @@ for file in selected_files:
         file_upload_url_json = file_upload_url_response.json()
         print('\tUploading file to', file_upload_url_json['upload_url'].split('?')[0], '[truncated]')
 
-        files_data = {'file': (file_name, open(file_path, 'rb'))}
-        file_upload_response = Utils.canvas_api_request(
-            requests.post, file_upload_url_json['upload_url'], data=submission_form_data, files=files_data,
-            headers=Utils.canvas_api_headers())
-
-        if file_upload_response.status_code != 201:  # note: 201 Created
-            print('\tERROR: unable to upload file; skipping:', file_upload_response.text)
+        file_upload_json = Utils.canvas_upload_file(file_upload_url_json, file_name, file_path)
+        if not file_upload_json:
+            print('\tERROR: unable to upload file; skipping')
             continue
 
-        file_upload_json = file_upload_response.json()
         uploaded_file_id = file_upload_json['id']
         print('\tSuccessfully saved file', file_upload_json['id'], 'at',
               '%s%s' % (args.url[0].split('/courses')[0], file_upload_json['preview_url'].split('?')[0]))

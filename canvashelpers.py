@@ -99,6 +99,27 @@ class Utils:
         return request_method(*args, **kwargs)
 
     @staticmethod
+    def canvas_upload_file(upload_url_json, file_name, file_path):
+        """Complete the second step of Canvas's file upload process, sending the file to the upload URL obtained in the
+        first step. As required by the Canvas API, the returned upload_params are sent back as-is (these contain the
+        correctly-encoded file name), and the access token is only sent when confirming a redirected upload, never to
+        the upload URL itself (which may be on a different server). Returns the uploaded file's JSON, or None on
+        failure"""
+        with open(file_path, 'rb') as file_data:
+            upload_response = requests.post(upload_url_json['upload_url'],
+                                            data=upload_url_json.get('upload_params', {}),
+                                            files={'file': (file_name, file_data)}, allow_redirects=False)
+
+        if 300 <= upload_response.status_code < 400 and 'location' in upload_response.headers:
+            upload_response = requests.get(upload_response.headers['location'], headers=Utils.canvas_api_headers())
+
+        if upload_response.status_code not in (200, 201):
+            print('\tERROR: file upload failed with status %d: %s' % (upload_response.status_code,
+                                                                     upload_response.text))
+            return None
+        return upload_response.json()
+
+    @staticmethod
     def _canvas_api_boolean_values(value):
         if isinstance(value, bool):
             return str(value).lower()

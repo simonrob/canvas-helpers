@@ -5,7 +5,7 @@ lets you upload a set of attachments, feedback comments and marks in bulk."""
 __author__ = 'Simon Robinson'
 __copyright__ = 'Copyright (c) 2024 Simon Robinson'
 __license__ = 'Apache 2.0'
-__version__ = '2026-12-04'  # ISO 8601 (YYYY-MM-DD)
+__version__ = '2026-12-17'  # ISO 8601 (YYYY-MM-DD)
 
 import argparse
 import json
@@ -272,16 +272,12 @@ for submission in filtered_submission_list:
         file_submission_url_json = file_submission_url_response.json()
         print('\tUploading feedback attachment to', file_submission_url_json['upload_url'].split('?')[0], '[truncated]')
 
-        files_data = {'file': (attachment_file, open(attachment_path, 'rb'))}
-        file_submission_upload_response = Utils.canvas_api_request(
-            requests.post, file_submission_url_json['upload_url'], data=submission_form_data, files=files_data,
-            headers=Utils.canvas_api_headers())
-
-        if file_submission_upload_response.status_code != 201:  # note: 201 Created
+        file_submission_upload_json = Utils.canvas_upload_file(file_submission_url_json, attachment_file,
+                                                               attachment_path)
+        if not file_submission_upload_json:
             print('\tERROR: unable to upload attachment file; skipping submission')
             continue
 
-        file_submission_upload_json = file_submission_upload_response.json()
         print('\tAssociating uploaded file', file_submission_upload_json['id'], 'with new attachment comment')
         comment_association_data['comment[file_ids][]'] = [file_submission_upload_json['id']]
 

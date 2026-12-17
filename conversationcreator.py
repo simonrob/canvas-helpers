@@ -256,16 +256,12 @@ for recipient in message_recipient_json:
         file_submission_url_json = file_submission_url_response.json()
         print('\tUploading attachment to', file_submission_url_json['upload_url'].split('?')[0], '[truncated]')
 
-        files_data = {'file': (attachment_file, open(attachment_path, 'rb'))}
-        file_submission_upload_response = Utils.canvas_api_request(
-            requests.post, file_submission_url_json['upload_url'], data=submission_form_data, files=files_data,
-            headers=Utils.canvas_api_headers())
-
-        if file_submission_upload_response.status_code != 201:  # note: 201 Created
+        file_submission_upload_json = Utils.canvas_upload_file(file_submission_url_json, attachment_file,
+                                                               attachment_path)
+        if not file_submission_upload_json:
             print('\tERROR: unable to upload attachment file; skipping recipient')
             continue
 
-        file_submission_upload_json = file_submission_upload_response.json()
         print('\tAssociating uploaded file', file_submission_upload_json['id'], 'with conversation')
         conversation_data['attachment_ids[]'] = [file_submission_upload_json['id']]
 
